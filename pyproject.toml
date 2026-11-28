@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nixio"
-version = "1.5.4"
+version = "1.5.5"
 description = "Python reimplementation of NIXIO (http://g-node.github.io/nix/)"
 readme = "README.rst"
 license-files = ["LICENSE"]

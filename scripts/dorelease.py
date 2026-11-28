@@ -1,6 +1,7 @@
 import os
 import sys
 import re
+from pathlib import Path
 from subprocess import check_output, call, CalledProcessError, DEVNULL
 from difflib import Differ
 import requests
@@ -11,8 +12,8 @@ red_end = "\033[0m"
 bold_begin = "\033[1m"
 bold_end = red_end
 
-gitroot = check_output(["git", "rev-parse",
-                        "--show-toplevel"]).decode().strip()
+gitroot = Path(check_output(["git", "rev-parse",
+                             "--show-toplevel"]).decode().strip())
 
 
 def die(msg):
@@ -31,9 +32,9 @@ def check_git_status():
 
 
 def chdir():
-    scriptpath = sys.argv[0]
-    scriptdir = os.path.dirname(scriptpath) or "."
-    os.chdir(scriptdir)
+    scriptpath = Path(sys.argv[0])
+    scriptdir = scriptpath.parent or Path(".")
+    os.chdir(str(scriptdir))
 
 
 def parse_version_string(ver):
@@ -70,7 +71,7 @@ def update_readme():
     print("Current branch is '{}'".format(branch))
     wait_for_ret()
 
-    readmefn = os.path.join(gitroot, "README.rst")
+    readmefn = gitroot / "README.rst"
 
     with open(readmefn) as oldreadme:
         oldrmtext = oldreadme.readlines()
@@ -100,7 +101,7 @@ def update_readme():
 
 
 def update_info(newver):
-    infofn = os.path.join(gitroot, "nixio", "info.json")
+    infofn = gitroot / "nixio" / "info.json"
     with open(infofn) as infofile:
         infodict = json.load(infofile)
 
@@ -129,11 +130,48 @@ def update_info(newver):
     return True
 
 
+def update_pyproject(newver):
+    toml_fn = gitroot / "pyproject.toml"
+    with open(toml_fn) as tomlfile:
+        toml_content = tomlfile.read()
+
+    old_version_line = None
+    new_toml_content = []
+    for line in toml_content.splitlines(keepends=True):
+        if line.strip().startswith("version ="):
+            old_version_line = line.rstrip('\n')
+            new_line = re.sub(r'version = "[^"]*"', f'version = "{newver}"', line)
+            new_toml_content.append(new_line)
+        else:
+            new_toml_content.append(line)
+
+    if old_version_line is None:
+        print("Could not find version line in pyproject.toml")
+        wait_for_ret()
+        return False
+
+    new_toml_content_str = "".join(new_toml_content)
+    if new_toml_content_str == toml_content:
+        print("No changes required in pyproject.toml")
+        wait_for_ret()
+        return False
+
+    print("pyproject.toml: '{}' → 'version = \"{}\"'".format(old_version_line, newver))
+    print("{}The above changes will be written to pyproject.toml{}".format(
+        red_begin, red_end
+    ))
+    wait_for_ret()
+    with open(toml_fn, "w") as tomlfile:
+        tomlfile.write(new_toml_content_str)
+
+    return True
+
+
 def update_ci_confs(newver):
     change = False
-    if os.path.exists(os.path.join(gitroot, ".travis.yml")):
+    travisfn = gitroot / ".travis.yml"
+    if travisfn.exists():
         nixbranch = ".".join(newver.split(".")[:-1])
-        travisfn = os.path.join(gitroot, ".travis.yml")
         with open(travisfn) as travisconf:
             oldconf = travisconf.readlines()
 
@@ -161,7 +199,7 @@ def update_ci_confs(newver):
 
     # Appveyor is currently not building NIX so let's not bother changing
 
-    # appveyorfn = os.path.join(gitroot, "appveyor.yml")
+    # appveyorfn = gitroot / "appveyor.yml"
     # with open(appveyorfn) as avconf:
     #     oldconf = avconf.readlines()
 
@@ -253,7 +291,7 @@ def main():
 
     skipchg = False
     if "--skip-changes" in args:
-        print("Skipping changes for README, info, and CI configs")
+        print("Skipping changes for README, info, pyproject.toml, and CI configs")
         skipchg = True
         args.remove("--skip-changes")
 
@@ -266,6 +304,7 @@ def main():
     if not skipchg:
         chg = (update_readme() |
                update_info(newverstr) |
+               update_pyproject(newverstr) |
                update_ci_confs(newverstr))
         if chg:
             print("Files have changed. "
@@ -277,8 +316,13 @@ def main():
     tag_head(newverstr)
 
     print("Creating archives...")
-    os.chdir(gitroot)
-    ret = call(["python3", "setup.py", "sdist", "bdist_wheel"])
+    os.chdir(str(gitroot))
+    ret = call(["python3", "-m", "pip", "install", "build"])
+
+    if ret > 0:
+        die("Error installing build tool")
+
+    ret = call(["python3", "-m", "build"])
 
     if ret > 0:
         die("Error creating package")
