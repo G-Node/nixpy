@@ -86,6 +86,14 @@ class TestUtil(unittest.TestCase):
         assert units.scaling(base_unit, scalable_1) == 1e-03
         assert units.scaling(base_unit, scalable_2) == 1e06
 
+    def test_unit_scaling_between_prefixes(self):
+        for origin, destination, factor in [("ms", "us", 1e3),
+                                            ("mV", "kV", 1e-6),
+                                            ("kHz", "MHz", 1e-3),
+                                            ("mm^2", "um^2", 1e6)]:
+            scale = units.scaling(origin, destination)
+            assert abs(scale / factor - 1) < 1e-9
+
     def test_unit_split(self):
         unit_1 = 'kV'
         unit_2 = 'mV^2'
