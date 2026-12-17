@@ -1,4 +1,6 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 
 import nixio as nix
 from .tmp import TempDir
@@ -213,6 +215,27 @@ class TestDataFrame(unittest.TestCase):
         np.testing.assert_array_equal(self.df1.units,
                                       np.array(["s", 'A', 'ms', 'Hz', 'mA']))
         assert self.df2.units is None
+
+    def test_print_table_units(self):
+        # every column has a unit
+        self.df1.units = ["s", "s", "s", "mV", "mV"]
+        out = StringIO()
+        with redirect_stdout(out):
+            self.df1.print_table()
+        assert out.getvalue().splitlines()[1].split() == [
+            "unit:", "s", "s", "s", "mV", "mV"]
+        # selected columns
+        out = StringIO()
+        with redirect_stdout(out):
+            self.df1.print_table(col_sl=slice(2, 4))
+        assert out.getvalue().splitlines()[1].split() == ["unit:", "s", "mV"]
+        # some columns have no unit
+        self.df1.units = [None, None, "s", "mV", "mV"]
+        out = StringIO()
+        with redirect_stdout(out):
+            self.df1.print_table()
+        assert out.getvalue().splitlines()[1].split() == [
+            "unit:", "s", "mV", "mV"]
 
     def test_df_shape(self):
         assert tuple(self.df1.df_shape) == (10, 5)
