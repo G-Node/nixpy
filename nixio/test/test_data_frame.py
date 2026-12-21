@@ -108,6 +108,10 @@ class TestDataFrame(unittest.TestCase):
         self.df1.write_column(column2, index=4)
 
         assert list(self.df1[:]['sig2']) == list(column2)
+        # the first column has index 0
+        column3 = np.arange(30000, 30010)
+        self.df1.write_column(column3, index=0)
+        assert list(self.df1[:]['name']) == list(column3)
 
     def test_read_row(self):
         df1_array = np.array(self.df1_data, dtype=list(self.df1_dtype.items()))
